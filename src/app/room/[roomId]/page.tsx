@@ -6,6 +6,10 @@ import { io, Socket } from 'socket.io-client';
 import PokerTableWrapper from '../../../components/PokerTableWrapper';
 import ActionPanel from '../../../components/ActionPanel';
 import CardsOverlay from '../../../components/CardsOverlay';
+import ProfileChip from '../../../components/ProfileChip';
+import AchievementsPanel from '../../../components/AchievementsPanel';
+import DailyBonusPanel from '../../../components/DailyBonusPanel';
+import { supabase } from '../../../lib/supabase';
 
 interface Card {
   rank: string;
@@ -49,14 +53,47 @@ export default function RoomPage() {
   const [lobbyStatus, setLobbyStatus] = useState<string>('Connecting...');
 
   useEffect(() => {
-    // Only connect once we have a valid player name entered
+    // Check for username in URL params first
+    const urlParams = new URLSearchParams(window.location.search);
+    const userParam = urlParams.get('username') || urlParams.get('name');
+    if (userParam) {
+      setPlayerName(userParam);
+    } else {
+      // Fallback to Supabase session if no URL param
+      supabase.auth.getSession().then(({ data: { session } }) => {
+        if (session) {
+          setPlayerName(session.user.user_metadata?.full_name || session.user.email?.split('@')[0] || 'Player');
+        }
+      });
+    }
+  }, []);
+
+  const [uiScale, setUiScale] = useState<number>(1);
+
+  useEffect(() => {
+    const handleResize = () => {
+      // For real-time fluid scaling, we use a single baseline for desktops and another for very small screens.
+      // 1280 is a good safe baseline width for desktop UI layout.
+      const baseWidth = window.innerWidth < 768 ? 390 : 1280; 
+      
+      let scale = window.innerWidth / baseWidth;
+      
+      // Allow it to shrink much more to avoid cutting off when window is half-screened
+      scale = Math.max(0.3, Math.min(1.5, scale));
+      
+      setUiScale(scale);
+    };
+
+    window.addEventListener('resize', handleResize);
+    handleResize(); // Initial call
+    return () => window.removeEventListener('resize', handleResize);
   }, []);
 
   useEffect(() => {
     if (!playerName || socket) return;
 
     // Connect to Socket.io backend
-    const s = io(process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:3001', {
+    const s = io(process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:8001/bdpoker', {
       transports: ['websocket'],
     });
 
@@ -124,7 +161,7 @@ export default function RoomPage() {
     <main style={{ position: 'relative', width: '100vw', height: '100vh', background: '#070708', overflow: 'hidden' }}>
       {!socket ? (
         <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-neutral-950/80 backdrop-blur-md">
-          <div className="bg-neutral-900 border border-neutral-800 p-8 rounded-2xl shadow-2xl flex flex-col items-center max-w-sm w-full">
+          <div className="bg-neutral-900 border border-neutral-800 p-6 md:p-8 rounded-2xl shadow-2xl flex flex-col items-center max-w-sm w-full mx-4">
             <h2 className="text-xl font-bold font-mono text-amber-500 mb-6 uppercase tracking-widest text-center">Join Room</h2>
             <p className="text-xs font-mono text-neutral-400 mb-2 text-center uppercase tracking-wider">Room Code: <span className="text-white font-black">{roomId}</span></p>
             <input 
@@ -159,40 +196,73 @@ export default function RoomPage() {
         <PokerTableWrapper gameState={gameState} socketId={socketId} playersList={playersList} />
       </div>
 
-      {/* 2D Cards Overlay */}
-      <CardsOverlay gameState={gameState} socketId={socketId} playersList={playersList} />
+      {/* --- UNSCALED HUD ELEMENTS --- */}
+      
+      {/* Achievements Panel */}
+      <div className="pointer-events-auto z-40 absolute top-0 left-0 w-full h-full" style={{ pointerEvents: 'none' }}>
+        <div style={{ pointerEvents: 'auto' }}>
+          <AchievementsPanel />
+          <DailyBonusPanel />
+        </div>
+      </div>
 
       {/* Error Message banner */}
       {errorMsg && (
-        <div className="absolute top-24 left-1/2 -translate-x-1/2 z-30 w-full max-w-md p-4 bg-red-950/80 border border-red-900 text-red-200 text-xs rounded-xl shadow-2xl backdrop-blur-sm select-none text-center">
+        <div className="absolute top-24 left-1/2 -translate-x-1/2 z-40 w-full max-w-md p-4 bg-red-950/80 border border-red-900 text-red-200 text-xs rounded-xl shadow-2xl backdrop-blur-sm select-none text-center">
           ⚠️ {errorMsg}
         </div>
       )}
 
       {/* Floating Room ID HUD */}
-      <div className="absolute top-6 left-6 z-10 pointer-events-none select-none">
-        <div className="bg-neutral-950/80 backdrop-blur-md border border-neutral-800 p-4 rounded-xl shadow-2xl">
+      <div className="absolute top-20 left-4 md:top-[140px] md:left-6 z-40 select-none scale-75 origin-top-left md:scale-100">
+        <div className="bg-neutral-950/80 backdrop-blur-md border border-neutral-800 p-4 rounded-xl shadow-2xl pointer-events-auto">
           <span className="text-[10px] font-bold font-mono tracking-widest text-neutral-500 uppercase block mb-1">
             Active Room
           </span>
-          <span className="text-2xl font-black font-mono tracking-wider text-amber-500">
-            {roomId}
-          </span>
-          <span className="text-[9px] font-mono text-neutral-400 block mt-1">
+          <div className="flex items-center gap-3">
+            <span className="text-2xl font-black font-mono tracking-wider text-amber-500">
+              {roomId}
+            </span>
+            <button 
+              onClick={() => {
+                navigator.clipboard.writeText(window.location.origin + '/room/' + roomId);
+                const btn = document.getElementById('copyBtnText');
+                if(btn) {
+                  btn.innerText = 'Copied!';
+                  setTimeout(() => btn.innerText = 'Copy Link', 2000);
+                }
+              }}
+              className="bg-neutral-800 hover:bg-neutral-700 transition-colors px-2 py-1 rounded border border-neutral-600 flex items-center gap-1 cursor-pointer active:scale-95"
+              title="Copy Invite Link"
+            >
+              <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" className="text-neutral-300">
+                <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+                <rect x="8" y="2" width="8" height="4" rx="1" ry="1" />
+              </svg>
+              <span id="copyBtnText" className="text-[9px] font-mono font-bold text-neutral-300">Copy Link</span>
+            </button>
+          </div>
+          <span className="text-[9px] font-mono text-neutral-400 block mt-1 pointer-events-none">
             Joined as: {playerName}
           </span>
         </div>
       </div>
 
-      {/* Connection Status Indicator */}
-      <div className="absolute top-6 right-6 z-10 flex flex-col gap-2 items-end">
-        <div className="bg-neutral-950/80 backdrop-blur-md border border-neutral-800 py-2.5 px-4 rounded-xl shadow-2xl flex items-center gap-2 select-none">
-          <div className={`w-2 h-2 rounded-full animate-pulse shadow-md ${
-            lobbyStatus === 'Lobby Connected' ? 'bg-green-500 shadow-green-500/50' : 'bg-red-500 shadow-red-500/50'
-          }`}></div>
-          <span className="text-[10px] font-bold font-mono tracking-wider text-neutral-300 uppercase">
-            {lobbyStatus}
-          </span>
+      {/* Player Status (Ready / Waiting / Avatar) */}
+      <div className="absolute top-4 right-4 md:top-6 md:right-6 z-40 flex flex-col gap-2 items-end scale-90 origin-top-right md:scale-100 pointer-events-auto">
+        <div className="flex gap-2">
+          {/* Profile Chip */}
+          <ProfileChip />
+
+          {/* Status Indicator */}
+          <div className="bg-neutral-950/80 backdrop-blur-md border border-neutral-800 py-2.5 px-4 rounded-xl shadow-2xl flex items-center gap-2 select-none">
+            <div className={`w-2 h-2 rounded-full animate-pulse shadow-md ${
+              lobbyStatus === 'Lobby Connected' ? 'bg-green-500 shadow-green-500/50' : 'bg-red-500 shadow-red-500/50'
+            }`}></div>
+            <span className="text-[10px] font-bold font-mono tracking-wider text-neutral-300 uppercase">
+              {lobbyStatus}
+            </span>
+          </div>
         </div>
 
         {/* Ready button (Lobby State) */}
@@ -212,6 +282,25 @@ export default function RoomPage() {
           </div>
         )}
       </div>
+
+
+      {/* --- SCALED GAME UI OVERLAYS --- */}
+      <div 
+        className="pointer-events-none absolute"
+        style={{ 
+          top: `calc(50% - ${50 / uiScale}vh)`, 
+          left: `calc(50% - ${50 / uiScale}vw)`, 
+          width: `${100 / uiScale}vw`, 
+          height: `${100 / uiScale}vh`, 
+          transform: `scale(${uiScale})`, 
+          transformOrigin: 'center center',
+          zIndex: 20
+        }}
+      >
+        {/* 2D Cards Overlay */}
+        <CardsOverlay gameState={gameState} socketId={socketId} playersList={playersList} />
+
+
 
       {/* 2D HUD Action Panel */}
       {gameState && localPlayer && (
@@ -267,6 +356,8 @@ export default function RoomPage() {
           </div>
         </div>
       )}
+      
+      </div> {/* END OF SCALED WRAPPER */}
     </main>
   );
 }

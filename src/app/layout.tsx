@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import { SignupBonusModal } from "../components/SignupBonusModal";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -23,12 +24,17 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html
-      lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} antialiased`}
-      style={{ width: '100%', height: '100%', margin: 0, padding: 0 }}
-    >
-      <body style={{ width: '100%', height: '100dvh', margin: 0, padding: 0, overflow: 'hidden' }}>{children}</body>
+    <html lang="en">
+      <head>
+        <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0" />
+      </head>
+      <body
+        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
+        style={{ width: '100%', height: '100dvh', margin: 0, padding: 0, overflow: 'hidden' }}
+      >
+        <SignupBonusModal />
+        {children}
+      </body>
     </html>
   );
 }

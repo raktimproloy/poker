@@ -1,8 +1,8 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import { Canvas } from '@react-three/fiber';
-import { OrbitControls, PerspectiveCamera, Html } from '@react-three/drei';
+import { Canvas, useThree } from '@react-three/fiber';
+import { OrbitControls, PerspectiveCamera, Html as DreiHtml } from '@react-three/drei';
 import * as THREE from 'three';
 import { PokerChip3D, ChipStack3D } from './PokerChip3D';
 
@@ -51,31 +51,37 @@ function PlayerSeat({ x, z, label, chips, isActive, isAllIn, isReady, lastAction
       {/* Outer glowing ring */}
       <mesh rotation={[-Math.PI / 2, 0, 0]}>
         <ringGeometry args={[0.18, 0.2, 32]} />
-        <meshBasicMaterial 
-          color={isAllIn ? "#f97316" : (isActive ? "#ef4444" : "#f59e0b")} 
-          transparent 
-          opacity={0.7} 
-          side={THREE.DoubleSide} 
+        <meshBasicMaterial
+          color={isAllIn ? "#f97316" : (isActive ? "#ef4444" : "#f59e0b")}
+          transparent
+          opacity={0.7}
+          side={THREE.DoubleSide}
         />
       </mesh>
       {/* Inner translucent disc */}
       <mesh rotation={[-Math.PI / 2, 0, 0]}>
         <ringGeometry args={[0, 0.18, 32]} />
-        <meshBasicMaterial 
-          color={isAllIn ? "#f97316" : (isActive ? "#ef4444" : "#f59e0b")} 
-          transparent 
-          opacity={0.12} 
-          side={THREE.DoubleSide} 
+        <meshBasicMaterial
+          color={isAllIn ? "#f97316" : (isActive ? "#ef4444" : "#f59e0b")}
+          transparent
+          opacity={0.12}
+          side={THREE.DoubleSide}
         />
       </mesh>
-      
+
       {/* Glassmorphic Player Nametag Overlay */}
-      <Html position={[0, 0.2, 0]} center distanceFactor={8}>
+      <DreiHtml position={[0, 0.2, 0]} center distanceFactor={8}>
         <div className={`flex flex-col items-center select-none ${isActive ? 'scale-105' : ''} transition-all duration-300`}>
-          <div className={`backdrop-blur-md bg-white/10 border border-white/20 text-white text-[10px] font-sans tracking-wide px-3 py-1.5 rounded-xl shadow-2xl flex flex-col items-center min-w-[90px] border-solid transition-all duration-300 ${
-            isAllIn ? 'ring-2 ring-orange-500 bg-orange-950/40 border-orange-500/50 shadow-[0_0_15px_rgba(249,115,22,0.25)]' :
+
+          {/* Avatar Placeholder (for future cosmetics) */}
+          <div className="w-12 h-12 mb-2 rounded-full border-2 border-white/20 shadow-[0_4px_15px_rgba(0,0,0,0.5)] flex items-center justify-center bg-gradient-to-br from-neutral-700 to-neutral-900 relative">
+            <span className="text-white font-bold font-mono text-lg">{label ? label.charAt(0).toUpperCase() : '?'}</span>
+            {/* Future cosmetics can be absolute positioned here, e.g. <div className="absolute -top-3 -right-3 w-8 h-8 bg-gold-crown bg-cover" /> */}
+          </div>
+
+          <div className={`backdrop-blur-md bg-white/10 border border-white/20 text-white text-[10px] font-sans tracking-wide px-3 py-1.5 rounded-xl shadow-2xl flex flex-col items-center min-w-[90px] border-solid transition-all duration-300 ${isAllIn ? 'ring-2 ring-orange-500 bg-orange-950/40 border-orange-500/50 shadow-[0_0_15px_rgba(249,115,22,0.25)]' :
             (isActive ? 'ring-2 ring-red-500 bg-red-950/40 border-red-500/50 shadow-[0_0_15px_rgba(239,68,68,0.25)]' : '')
-          }`}>
+            }`}>
             <span className="font-extrabold uppercase tracking-widest text-[9px] text-white/90 text-center truncate max-w-[80px]">
               {label} {isReady && '✅'}
             </span>
@@ -106,12 +112,12 @@ function PlayerSeat({ x, z, label, chips, isActive, isAllIn, isReady, lastAction
           )}
 
           {!isAllIn && !isActive && lastAction && (
-             <div className="mt-1.5 px-2 py-0.5 bg-blue-600/80 border border-blue-400/50 text-white font-sans font-bold text-[7px] tracking-widest rounded shadow-md select-none uppercase">
-               {lastAction}
-             </div>
+            <div className="mt-1.5 px-2 py-0.5 bg-blue-600/80 border border-blue-400/50 text-white font-sans font-bold text-[7px] tracking-widest rounded shadow-md select-none uppercase">
+              {lastAction}
+            </div>
           )}
         </div>
-      </Html>
+      </DreiHtml>
     </group>
   );
 }
@@ -135,6 +141,8 @@ function getSeatMapping(playerCount: number) {
 
 // Scene setup (lights, table, and camera targets)
 function TableScene({ gameState, socketId, potChips, playersList = [] }: TableSceneProps) {
+  const { size } = useThree();
+
   const activePlayers = gameState ? gameState.players : playersList;
   const localIndex = activePlayers.length > 0
     ? Math.max(0, activePlayers.findIndex((p: any) => p.id === socketId))
@@ -156,48 +164,61 @@ function TableScene({ gameState, socketId, potChips, playersList = [] }: TableSc
 
   const seatMapping = getSeatMapping(activePlayers.length);
 
+  // Responsive FOV: Dynamic zoom out based on aspect ratio to guarantee the table fits.
+  // Standard aspect is around 1.77 (16:9). If it goes below 1.5, we widen the FOV.
+  const aspect = size.width / size.height;
+  const isMobile = size.width < 768;
+  
+  let cameraFov = 35;
+  if (aspect < 1.6) {
+    cameraFov = 35 * (1.6 / Math.max(aspect, 0.45)); // Scale up FOV as width gets narrower
+  }
+  if (cameraFov > 80) cameraFov = 80; // clamp max FOV
+  
+  const cameraZ = isMobile ? 5.5 : 4.5;
+
   return (
     <>
-      {/* Moody Casino Fog — pushed far enough to not eat the table */}
-      <fog attach="fog" args={['#0a0a0c', 12, 25]} />
+      {/* Sleek Gray Casino Fog */}
+      <fog attach="fog" args={['#4a4a4a', 12, 25]} />
 
       {/* Camera Configuration */}
-      <PerspectiveCamera makeDefault position={[0, 4.5, 4.5]} fov={35} />
+      <PerspectiveCamera makeDefault position={[0, 4.5, cameraZ]} fov={cameraFov} />
 
-      {/* Lighting — bright enough to actually see the table */}
-      <ambientLight intensity={0.6} />
-      
+      {/* Lighting */}
+      <ambientLight intensity={1.5} />
+
       <spotLight
         position={[0, 8, 0]}
         angle={Math.PI / 2.2}
         penumbra={0.6}
-        intensity={5}
+        intensity={15}
         castShadow
         shadow-mapSize={[1024, 1024]}
         shadow-bias={-0.0001}
       />
 
-      <directionalLight position={[3, 5, 3]} intensity={0.8} />
-      <directionalLight position={[-3, 4, -2]} intensity={0.3} />
+      <directionalLight position={[3, 5, 3]} intensity={1.5} />
+      <directionalLight position={[-3, 4, -2]} intensity={0.8} />
 
-      {/* 3D Poker Table */}
+      {/* 3D Poker Table (BDUno Style Oval) */}
       <group position={[0, 0, 0]}>
         {/* Outer Wooden Rim */}
-        <mesh receiveShadow castShadow>
-          <boxGeometry args={[5.8, 0.15, 3.5]} />
-          <meshStandardMaterial 
-            color="#4a2c1a" 
-            roughness={0.35} 
-            metalness={0.15}
+        <mesh receiveShadow castShadow scale={[1.7, 1, 1]}>
+          <cylinderGeometry args={[2.0, 2.0, 0.15, 64]} />
+          <meshStandardMaterial
+            color="#3b2210"
+            roughness={0.4}
+            metalness={0.1}
           />
         </mesh>
 
         {/* Inner Green Felt */}
-        <mesh receiveShadow position={[0, 0.01, 0]}>
-          <boxGeometry args={[5.5, 0.15, 3.2]} />
-          <meshStandardMaterial 
-            color="#0f5132" 
-            roughness={0.85} 
+        <mesh receiveShadow position={[0, 0.08, 0]} scale={[1.7, 1, 1]}>
+          <cylinderGeometry args={[1.85, 1.85, 0.02, 64]} />
+          <meshStandardMaterial
+            color="#0c4a2a"
+            roughness={0.9}
             metalness={0.0}
           />
         </mesh>
@@ -222,11 +243,11 @@ function TableScene({ gameState, socketId, potChips, playersList = [] }: TableSc
           const lastAction = player ? player.lastAction : null;
 
           return (
-            <PlayerSeat 
-              key={seat.index} 
-              x={seat.x} 
-              z={seat.z} 
-              label={label} 
+            <PlayerSeat
+              key={seat.index}
+              x={seat.x}
+              z={seat.z}
+              label={label}
               chips={chips}
               isActive={isActive}
               isAllIn={isAllIn}
@@ -249,7 +270,7 @@ function TableScene({ gameState, socketId, potChips, playersList = [] }: TableSc
             <ChipStack3D
               key={`stack-${seat.index}`}
               value={player.chips}
-              x={seat.x * 0.65 - 0.3} 
+              x={seat.x * 0.65 - 0.3}
               z={seat.z * 0.65}
             />
           );
@@ -329,7 +350,7 @@ export default function PokerTable3D({ gameState, socketId, playersList = [] }: 
       if (bettorIndex === -1) {
         bettorIndex = gameState.players.findIndex((p: any) => p.id === gameState.activeBettorId);
       }
-      
+
       const playerCount = gameState.players.length;
       const relativeIndex = bettorIndex > -1 ? (bettorIndex - localIndex + playerCount) % playerCount : 0;
       const seatMapping = getSeatMapping(playerCount);
@@ -367,7 +388,7 @@ export default function PokerTable3D({ gameState, socketId, playersList = [] }: 
       setPotChips([]);
       setLastPot(0);
     }
-    
+
     // Handle Showdown Animation
     if (gameState.phase === 'SHOWDOWN' && gameState.winners && gameState.winners.length > 0) {
       // Grab the first winner for the pot sweep animation
@@ -377,7 +398,7 @@ export default function PokerTable3D({ gameState, socketId, playersList = [] }: 
       const seatMapping = getSeatMapping(playerCount);
       const seatIndex = seatMapping[relativeIndex] ?? 0;
       const seat = seats[seatIndex];
-      
+
       // Animate existing pot chips flying to the winner's seat
       setPotChips(prev => prev.map(chip => ({
         ...chip,
@@ -394,29 +415,29 @@ export default function PokerTable3D({ gameState, socketId, playersList = [] }: 
         setLastPot(0);
       }, 1500); // 1.5s is enough for the spring animation to complete
     }
-    
+
     // Store current players state for the next update
     prevPlayersRef.current = JSON.parse(JSON.stringify(gameState.players));
   }, [gameState?.pot, gameState?.activeBettorId, lastPot, localIndex]);
 
   return (
-    <div style={{ width: '100vw', height: '100vh', background: '#0a0a0c', position: 'relative', overflow: 'hidden' }}>
-      <Canvas 
+    <div style={{ width: '100vw', height: '100vh', background: 'radial-gradient(circle at center, #6a6a6a 0%, #2a2a2a 100%)', position: 'relative', overflow: 'hidden' }}>
+      <Canvas
         shadows
         gl={{ antialias: true }}
         style={{ width: '100vw', height: '100vh' }}
       >
-        <TableScene 
+        <TableScene
           gameState={gameState}
           socketId={socketId}
           potChips={potChips}
           playersList={playersList}
         />
-        <OrbitControls 
+        <OrbitControls
           enableZoom={false}
           enablePan={false}
           enableRotate={false}
-          target={[0, 0, 0]}
+          target={[0, 0, 0.3]}
         />
       </Canvas>
     </div>

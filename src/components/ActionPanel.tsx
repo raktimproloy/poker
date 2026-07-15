@@ -36,10 +36,10 @@ export default function ActionPanel({
   }, [minRaiseTarget]);
 
   return (
-    <div className={`absolute bottom-6 right-6 w-full max-w-sm transition-all duration-500 ease-out z-30 pointer-events-auto ${
+    <div className={`absolute bottom-4 left-4 right-4 md:left-auto md:bottom-6 md:right-6 w-auto md:w-[384px] transition-all duration-500 ease-out z-30 pointer-events-auto ${
       isActiveTurn ? 'opacity-100 translate-y-0' : 'opacity-0 pointer-events-none translate-y-8'
     }`}>
-      <div className="bg-neutral-900/95 border border-neutral-800 backdrop-blur-md rounded-2xl p-5 shadow-2xl relative overflow-hidden">
+      <div className="bg-neutral-900/95 border border-neutral-800 backdrop-blur-md rounded-2xl p-4 md:p-5 shadow-2xl relative overflow-hidden">
         {/* Glow backdrop line */}
         <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-red-500 via-amber-500 to-green-500"></div>
 
